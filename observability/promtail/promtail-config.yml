@@ -23,9 +23,15 @@ scrape_configs:
             message: message
             timestamp: timestamp
             service: service
+            component: component
+            instance: instance
+            environment: environment
       - labels:
           level:
           service:
+          component:
+          instance:
+          environment:
 
   - job_name: frontend-logs
     static_configs:
@@ -34,3 +40,19 @@ scrape_configs:
         labels:
           job: frontend
           __path__: /app/frontend/logs/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            level: level
+            message: message
+            timestamp: timestamp
+            service: service
+            component: component
+            instance: instance
+            environment: environment
+      - labels:
+          level:
+          service:
+          component:
+          instance:
+          environment:

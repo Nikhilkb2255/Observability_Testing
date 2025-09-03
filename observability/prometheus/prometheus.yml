@@ -15,20 +15,20 @@ scrape_configs:
   # Backend API metrics
   - job_name: 'backend-api'
     static_configs:
-      - targets: ['172.17.0.1:5002']
+      - targets: ['host.docker.internal:5002']
     metrics_path: '/metrics'
-    scrape_interval: 10s
+    scrape_interval: 2s
 
   # Frontend metrics (if we add a metrics endpoint)
   - job_name: 'frontend'
     static_configs:
-      - targets: ['172.17.0.1:3002']
+      - targets: ['172.27.0.1:3002']
     metrics_path: '/metrics'
     scrape_interval: 10s
 
   # Node.js application metrics
   - job_name: 'nodejs-app'
     static_configs:
-      - targets: ['172.17.0.1:5002']
+      - targets: ['172.27.0.1:5002']
     metrics_path: '/metrics'
-    scrape_interval: 10s
+    scrape_interval: 2s

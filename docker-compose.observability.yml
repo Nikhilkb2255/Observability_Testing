@@ -18,6 +18,8 @@ services:
       - '--storage.tsdb.retention.time=200h'
       - '--web.enable-lifecycle'
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # Grafana for visualization
   grafana:
@@ -37,6 +39,8 @@ services:
     depends_on:
       - prometheus
       - loki
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # Loki for log aggregation
   loki:
@@ -69,8 +73,10 @@ services:
     container_name: jaeger
     ports:
       - "16687:16686"  # Web UI
-      - "14269:14268"  # HTTP collector
-      - "14251:14250"  # gRPC collector
+      - "14268:14268"  # HTTP collector (FIXED)
+      - "14250:14250"  # gRPC collector (FIXED)
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     restart: unless-stopped

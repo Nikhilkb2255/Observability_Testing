@@ -1,16 +1,17 @@
+// Initialize OpenTelemetry first - this must be done before any other imports
+require('./otel').initOpenTelemetry();
+
 const express = require('express');
 const { ApolloServer } = require('@apollo/server');
 const { expressMiddleware } = require('@apollo/server/express4');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 const jwt = require('jsonwebtoken');
-// Removed morgan import since it's no longer used
-// const morgan = require('morgan');
 
 // Import observability modules
 const { register, httpRequestDuration, httpRequestTotal, activeConnections, loginAttempts, graphqlQueries } = require('./metrics');
-const { logInfo, logError, logWarn } = require('./logger');
-const { createSpan, addSpanEvent, setSpanAttributes } = require('./tracing');
+const { logInfo, logError, logWarn, authLogger, graphqlLogger, databaseLogger, apiLogger } = require('./logger');
+const { createSpan, addSpanEvent, setSpanAttributes, setSpanStatus, SpanStatusCode } = require('./tracing');
 
 const connectDB = require('./db/mongoClient');
 const typeDefs = require('./graphql/schema');
@@ -29,22 +30,16 @@ async function startServer() {
     fs.mkdirSync('./logs');
   }
 
-  // Removed Morgan middleware to reduce console noise
-  // app.use(morgan('combined', {
-  //   stream: {
-  //     write: (message) => logInfo('HTTP Request', { message: message.trim() })
-  //   }
-  // }));
   
   app.use(cors());
   app.use(bodyParser.json());
 
-  // Metrics middleware
+  // Metrics middleware (FIRST - to capture start time)
   app.use(async (req, res, next) => {
     const start = Date.now();
     
     // Create span for request tracing
-    const span = createSpan('http_request', {
+    const span = createSpan(`HTTP ${req.method} ${req.url}`, {
       'http.method': req.method,
       'http.url': req.url,
       'http.user_agent': req.get('User-Agent')
@@ -68,8 +63,16 @@ async function startServer() {
       // Set span attributes
       setSpanAttributes(span, {
         'http.status_code': res.statusCode,
-        'http.response_time': duration
+        'http.response_time': duration,
+        'http.route': req.route?.path || req.url
       });
+
+      // Set span status based on response
+      if (res.statusCode >= 400) {
+        setSpanStatus(span, SpanStatusCode.ERROR, `HTTP ${res.statusCode}`);
+      } else {
+        setSpanStatus(span, SpanStatusCode.OK);
+      }
 
       // Add span event
       addSpanEvent(span, 'request_completed', {
@@ -92,13 +95,45 @@ async function startServer() {
     next();
   });
 
+// --------------------------------------------------------------------------------------
+
+  // // Bottleneck middleware - artificially reduce capacity (AFTER metrics)
+  // app.use((req, res, next) => {
+  //   // Simulate different types of bottlenecks
+  //   const url = req.url;
+  //   let delay = 0;
+    
+  //   if (url === '/metrics') {
+  //     // Create controlled spikes around 4 seconds for metrics endpoint
+  //     delay = Math.random() * 2000 + 3000; // 3-5 seconds (centered around 4s)
+  //   } else if (url.includes('/graphql')) {
+  //     // Moderate delays for GraphQL operations
+  //     delay = Math.random() * 1500 + 2500; // 2.5-4 seconds
+  //   } else if (url === '/health') {
+  //     // Light delays for health checks
+  //     delay = Math.random() * 1000 + 1000; // 1-2 seconds
+  //   } else {
+  //     // Random delays for other endpoints
+  //     delay = Math.random() * 2000 + 1500; // 1.5-3.5 seconds
+  //   }
+    
+  //   if (delay > 0) {
+  //     console.log(`🚨 Adding ${Math.round(delay)}ms delay to ${url}`);
+  //     setTimeout(next, delay);
+  //   } else {
+  //     next();
+  //   }
+  // });
+
+  // --------------------------------------------------------------------------------------
+
   // Connect to MongoDB
   try {
     const { db, client } = await connectDB();
     app.locals.db = db;
-    logInfo('Connected to MongoDB successfully');
+    databaseLogger.info('Connected to MongoDB successfully');
   } catch (error) {
-    logError('Failed to connect to MongoDB', error);
+    databaseLogger.error('Failed to connect to MongoDB', error);
     process.exit(1);
   }
 
@@ -186,7 +221,7 @@ async function startServer() {
   app.get('/', (req, res) => res.send('✅ GraphQL Student Marks API running'));
 
   app.listen(PORT, () => {
-    logInfo('Server started successfully', {
+    apiLogger.info('Server started successfully', {
       port: PORT,
       environment: process.env.NODE_ENV || 'development',
       graphqlEndpoint: `http://localhost:${PORT}/graphql`,

@@ -187,7 +187,7 @@ const resolvers = {
     },    
 
     login: async (_, { username, password }, { db }) => {
-      const span = createSpan('login', { username });
+      const span = createSpan(`User Login - ${username}`, { username, role: 'unknown' });
       
       try {
         const users = db.collection('users');
@@ -226,7 +226,7 @@ const resolvers = {
     },
     
     addStudent: async (_, { name, rollNumber }, { db, user }) => {
-      const span = createSpan('addStudent', { student_name: name, roll_number: rollNumber, user_role: user?.role });
+      const span = createSpan('login', { username });
       
       try {
         if (!user || user.role !== 'admin') {

@@ -11,7 +11,12 @@ const logFormat = winston.format.combine(
 const logger = winston.createLogger({
   level: 'info',
   format: logFormat,
-  defaultMeta: { service: 'student-marks-api' },
+  defaultMeta: { 
+    service: 'student-marks-api',
+    component: 'backend',
+    instance: process.env.INSTANCE_ID || 'backend-1',
+    environment: process.env.NODE_ENV || 'development'
+  },
   transports: [
     // Single file for all logs (info, warn, error)
     new winston.transports.File({ 
@@ -58,10 +63,40 @@ const logDebug = (message, meta = {}) => {
   logger.debug(message, meta);
 };
 
+// Component-specific logging helpers
+const createComponentLogger = (component) => {
+  return {
+    info: (message, meta = {}) => logger.info(message, { ...meta, component }),
+    error: (message, error = null, meta = {}) => {
+      if (error) {
+        meta.error = {
+          message: error.message,
+          stack: error.stack,
+          name: error.name
+        };
+      }
+      logger.error(message, { ...meta, component });
+    },
+    warn: (message, meta = {}) => logger.warn(message, { ...meta, component }),
+    debug: (message, meta = {}) => logger.debug(message, { ...meta, component })
+  };
+};
+
+// Pre-configured component loggers
+const authLogger = createComponentLogger('auth');
+const graphqlLogger = createComponentLogger('graphql');
+const databaseLogger = createComponentLogger('database');
+const apiLogger = createComponentLogger('api');
+
 module.exports = {
   logger,
   logInfo,
   logError,
   logWarn,
-  logDebug
+  logDebug,
+  createComponentLogger,
+  authLogger,
+  graphqlLogger,
+  databaseLogger,
+  apiLogger
 };

@@ -1,6 +1,6 @@
-const { trace } = require('@opentelemetry/api');
+const { trace, context, SpanStatusCode } = require('@opentelemetry/api');
 
-// Get the tracer
+// Get the tracer - this will now use the configured SDK
 const tracer = trace.getTracer('student-marks-api');
 
 // Helper function to create spans
@@ -22,10 +22,25 @@ const setSpanAttributes = (span, attributes = {}) => {
   }
 };
 
+// Helper function to set span status
+const setSpanStatus = (span, code, message = '') => {
+  if (span && span.setStatus) {
+    span.setStatus({ code, message });
+  }
+};
+
+// Helper function to create child spans
+const createChildSpan = (parentSpan, name, attributes = {}) => {
+  return tracer.startSpan(name, { attributes }, trace.setSpan(context.active(), parentSpan));
+};
+
 module.exports = {
   tracer,
   createSpan,
   addSpanEvent,
   setSpanAttributes,
-  trace
+  setSpanStatus,
+  createChildSpan,
+  trace,
+  SpanStatusCode
 };
